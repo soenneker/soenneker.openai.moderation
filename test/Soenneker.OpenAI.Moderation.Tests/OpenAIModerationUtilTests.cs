@@ -31,6 +31,26 @@ public sealed class OpenAIModerationUtilTests : HostedUnitTest
     }
 
     [Test]
+    public void FlaggedCategoriesPreserveFirstOccurrenceAcrossResults()
+    {
+        var response = new CreateModerationResponse
+        {
+            Results =
+            [
+                new() { Categories = new() { Violence = true } },
+                new(),
+                new() { Categories = new() { Hate = true, Violence = true, Harassment = true } }
+            ]
+        };
+
+        response.GetFlaggedCategoryValues().Should().Equal("violence", "harassment", "hate");
+        response.GetFlaggedCategories().Should().Equal(OpenAIModerationCategoryNames.Violence,
+            OpenAIModerationCategoryNames.Harassment, OpenAIModerationCategoryNames.Hate);
+        response.Results[1].GetFlaggedCategoryValues().Should().BeEmpty();
+        response.Results[2].GetFlaggedCategoryValues().Should().Equal("harassment", "hate", "violence");
+    }
+
+    [Test]
     public void Default()
     {
     }

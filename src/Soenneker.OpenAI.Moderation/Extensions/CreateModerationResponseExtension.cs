@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Soenneker.OpenAI.Moderation.Constants;
@@ -121,10 +122,7 @@ public static class CreateModerationResponseExtension
     /// <returns>A list of distinct flagged categories.</returns>
     public static IReadOnlyList<OpenAIModerationCategoryNames> GetFlaggedCategories(this CreateModerationResponse? response)
     {
-        if (response?.Results is not {Count: > 0} results)
-            return [];
-
-        return results.SelectMany(result => result.GetFlaggedCategories()).Distinct().ToList();
+        return Collect(response, static category => category);
     }
 
     /// <summary>
@@ -134,7 +132,7 @@ public static class CreateModerationResponseExtension
     /// <returns>A list of distinct flagged category values.</returns>
     public static IReadOnlyList<string> GetFlaggedCategoryValues(this CreateModerationResponse? response)
     {
-        return response.GetFlaggedCategories().Select(category => category.Value).ToList();
+        return Collect(response, static category => category.Value);
     }
 
     /// <summary>
@@ -144,53 +142,7 @@ public static class CreateModerationResponseExtension
     /// <returns>A list of flagged categories.</returns>
     public static IReadOnlyList<OpenAIModerationCategoryNames> GetFlaggedCategories(this CreateModerationResponseResultsItem? result)
     {
-        CreateModerationResponseResultsItemCategories? categories = result?.Categories;
-
-        if (categories == null)
-            return [];
-
-        var flaggedCategories = new List<OpenAIModerationCategoryNames>();
-
-        if (categories.Harassment == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.Harassment);
-
-        if (categories.HarassmentThreatening == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.HarassmentThreatening);
-
-        if (categories.Hate == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.Hate);
-
-        if (categories.HateThreatening == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.HateThreatening);
-
-        if (categories.Illicit == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.Illicit);
-
-        if (categories.IllicitViolent == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.IllicitViolent);
-
-        if (categories.SelfHarm == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.SelfHarm);
-
-        if (categories.SelfHarmIntent == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.SelfHarmIntent);
-
-        if (categories.SelfHarmInstructions == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.SelfHarmInstructions);
-
-        if (categories.Sexual == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.Sexual);
-
-        if (categories.SexualMinors == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.SexualMinors);
-
-        if (categories.Violence == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.Violence);
-
-        if (categories.ViolenceGraphic == true)
-            flaggedCategories.Add(OpenAIModerationCategoryNames.ViolenceGraphic);
-
-        return flaggedCategories;
+        return Collect(result, static category => category);
     }
 
     /// <summary>
@@ -200,7 +152,72 @@ public static class CreateModerationResponseExtension
     /// <returns>A list of flagged category values.</returns>
     public static IReadOnlyList<string> GetFlaggedCategoryValues(this CreateModerationResponseResultsItem? result)
     {
-        return result.GetFlaggedCategories().Select(category => category.Value).ToList();
+        return Collect(result, static category => category.Value);
     }
 
+    private static IReadOnlyList<T> Collect<T>(CreateModerationResponse? response, Func<OpenAIModerationCategoryNames, T> select)
+    {
+        if (response?.Results is not { Count: > 0 } results)
+            return [];
+
+        List<T>? values = null;
+        int seen = 0;
+        foreach (var result in results)
+            AppendCategories(result?.Categories, select, ref values, ref seen);
+
+        return values is null ? [] : values;
+    }
+
+    private static IReadOnlyList<T> Collect<T>(CreateModerationResponseResultsItem? result, Func<OpenAIModerationCategoryNames, T> select)
+    {
+        List<T>? values = null;
+        int seen = 0;
+        AppendCategories(result?.Categories, select, ref values, ref seen);
+        return values is null ? [] : values;
+    }
+
+    private static void AppendCategories<T>(CreateModerationResponseResultsItemCategories? categories,
+        Func<OpenAIModerationCategoryNames, T> select, ref List<T>? values, ref int seen)
+    {
+        if (categories is null)
+            return;
+
+        // One bit per category preserves first-seen order across results without a separate set.
+        if (categories.Harassment == true)
+            AddOnce(1 << 0, OpenAIModerationCategoryNames.Harassment, select, ref values, ref seen);
+        if (categories.HarassmentThreatening == true)
+            AddOnce(1 << 1, OpenAIModerationCategoryNames.HarassmentThreatening, select, ref values, ref seen);
+        if (categories.Hate == true)
+            AddOnce(1 << 2, OpenAIModerationCategoryNames.Hate, select, ref values, ref seen);
+        if (categories.HateThreatening == true)
+            AddOnce(1 << 3, OpenAIModerationCategoryNames.HateThreatening, select, ref values, ref seen);
+        if (categories.Illicit == true)
+            AddOnce(1 << 4, OpenAIModerationCategoryNames.Illicit, select, ref values, ref seen);
+        if (categories.IllicitViolent == true)
+            AddOnce(1 << 5, OpenAIModerationCategoryNames.IllicitViolent, select, ref values, ref seen);
+        if (categories.SelfHarm == true)
+            AddOnce(1 << 6, OpenAIModerationCategoryNames.SelfHarm, select, ref values, ref seen);
+        if (categories.SelfHarmIntent == true)
+            AddOnce(1 << 7, OpenAIModerationCategoryNames.SelfHarmIntent, select, ref values, ref seen);
+        if (categories.SelfHarmInstructions == true)
+            AddOnce(1 << 8, OpenAIModerationCategoryNames.SelfHarmInstructions, select, ref values, ref seen);
+        if (categories.Sexual == true)
+            AddOnce(1 << 9, OpenAIModerationCategoryNames.Sexual, select, ref values, ref seen);
+        if (categories.SexualMinors == true)
+            AddOnce(1 << 10, OpenAIModerationCategoryNames.SexualMinors, select, ref values, ref seen);
+        if (categories.Violence == true)
+            AddOnce(1 << 11, OpenAIModerationCategoryNames.Violence, select, ref values, ref seen);
+        if (categories.ViolenceGraphic == true)
+            AddOnce(1 << 12, OpenAIModerationCategoryNames.ViolenceGraphic, select, ref values, ref seen);
+    }
+
+    private static void AddOnce<T>(int bit, OpenAIModerationCategoryNames category, Func<OpenAIModerationCategoryNames, T> select,
+        ref List<T>? values, ref int seen)
+    {
+        if ((seen & bit) != 0)
+            return;
+
+        seen |= bit;
+        (values ??= []).Add(select(category));
+    }
 }
