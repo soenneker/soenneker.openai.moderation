@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Kiota.Abstractions.Serialization;
+using Microsoft.Kiota.Serialization.Json;
 using Soenneker.OpenAI.Moderation.Abstract;
 using Soenneker.OpenAI.Moderation.Constants;
 using Soenneker.OpenAI.Moderation.Options;
@@ -61,11 +64,21 @@ public sealed class OpenAIModerationUtil : IOpenAIModerationUtil
 
         OpenAIOpenApiClient client = await _clientUtil.Get(cancellationToken);
 
-        return await client.Moderations.PostAsync(new CreateModerationRequest
+        CreateModeration200Response? response = await client.Moderations.PostAsync(new CreateModerationRequest
         {
             Input = ToInput(inputs),
             Model = string.IsNullOrWhiteSpace(options.Model) ? OpenAIModerationDefaults.Model : options.Model
         }, cancellationToken: cancellationToken);
+
+        // Kiota can leave the response untyped because both moderation schemas share the same top-level fields.
+        if (response?.UnrecognizedValue is not UntypedObject raw)
+            return response?.CreateModerationResponse;
+
+        using var writer = new JsonSerializationWriter();
+        writer.WriteObjectValue(null, raw);
+        using Stream content = writer.GetSerializedContent();
+        IParseNode node = await new JsonParseNodeFactory().GetRootParseNodeAsync("application/json", content, cancellationToken);
+        return node.GetObjectValue(CreateModerationResponse.CreateFromDiscriminatorValue);
     }
 
     /// <summary>

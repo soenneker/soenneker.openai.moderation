@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -65,27 +66,24 @@ public sealed class OpenAIModerationUtilTests : HostedUnitTest
                       .Returns(new JsonSerializationWriterFactory());
         requestAdapter
             .Setup(adapter => adapter.SendAsync(It.IsAny<RequestInformation>(),
-                It.IsAny<ParsableFactory<CreateModerationResponse>>(),
+                It.IsAny<ParsableFactory<CreateModeration200Response>>(),
                 It.IsAny<Dictionary<string, ParsableFactory<IParsable>>>(), It.IsAny<CancellationToken>()))
-            .Callback<RequestInformation, ParsableFactory<CreateModerationResponse>,
-                Dictionary<string, ParsableFactory<IParsable>>, CancellationToken>((request, _, _, _) =>
-                requestInformation = request).ReturnsAsync(new CreateModerationResponse
+            .ReturnsAsync((RequestInformation request, ParsableFactory<CreateModeration200Response> factory,
+                Dictionary<string, ParsableFactory<IParsable>>? _, CancellationToken _) =>
             {
-                Results =
-                [
-                    new CreateModerationResponseResultsItem
+                requestInformation = request;
+                JsonElement response = JsonElement.Parse("""
                     {
-                        Flagged = true,
-                        Categories = new CreateModerationResponseResultsItemCategories
-                        {
-                            Violence = true
-                        },
-                        CategoryScores = new CreateModerationResponseResultsItemCategoryScores
-                        {
-                            Violence = .98
-                        }
+                      "id": "modr-test",
+                      "model": "omni-moderation-latest",
+                      "results": [{
+                        "flagged": true,
+                        "categories": { "violence": true },
+                        "category_scores": { "violence": 0.98 }
+                      }]
                     }
-                ]
+                    """);
+                return new JsonParseNode(response).GetObjectValue(factory);
             });
 
         var clientUtil = new Mock<IOpenAIOpenApiClientUtil>();
